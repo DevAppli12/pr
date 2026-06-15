@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dashboard - Personal Review</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <div class="floating-bg" aria-hidden="true"></div>
+      <div class="brand">
+        <div class="logo">DB</div>
+        <div>
+          <h2 class="title">Review Dashboard</h2>
+          <div class="subtitle">Public ratings, app insights, and recommended decisions</div>
+        </div>
+      </div>
+
+      <div class="card dashboard-grid">
+        <div class="dashboard-header">
+          <div>
+            <h3>Live analytics</h3>
+            <p>Summary of all reviews submitted by users.</p>
+          </div>
+          <div>
+            <a href="index.html" class="button-link">Submit another profile</a>
+            <a href="review.html" class="button-link">Add another review</a>
+          </div>
+        </div>
+
+        <div class="summary-grid" id="summaryGrid">
+          <div class="summary-card">
+            <h3>Average Rating</h3>
+            <p id="avgRating">—</p>
+            <span>Overall across all apps</span>
+          </div>
+          <div class="summary-card">
+            <h3>Total Reviews</h3>
+            <p id="totalReviews">—</p>
+            <span>Feedback entries collected</span>
+          </div>
+          <div class="summary-card">
+            <h3>Unique Users</h3>
+            <p id="totalUsers">—</p>
+            <span>User profiles that submitted reviews</span>
+
+        <div class="chart-card">
+          <div class="chart-title"><h3>Top Rated Apps</h3><span>Average score and review volume</span></div>
+          <div id="topApps"></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title"><h3>Recent Public Reviews</h3><span>Newest feedback from users</span></div>
+          <div id="reviewList" class="review-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="supabase.js"></script>
+  <script>
+    const toast = document.getElementById('toast');
+    const avgRating = document.getElementById('avgRating');
+    const totalReviews = document.getElementById('totalReviews');
+    const uniqueApps = document.getElementById('uniqueApps');
+    const decisionScore = document.getElementById('decisionScore');
+    const distribution = document.getElementById('distribution');
+    const topApps = document.getElementById('topApps');
+    const reviewList = document.getElementById('reviewList');
+
+    function showToast(msg){
+      toast.textContent = msg; toast.classList.add('show');
+      setTimeout(()=>toast.classList.remove('show'),3000);
+    }
+
+    function createBar(label, pct) {
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = `
+        <span class="bar-label">${label}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+      `;
+      return row;
+    }
+
+    function renderTopApps(apps) {
+      if (!apps.length) return topApps.innerHTML = '<p>No apps reviewed yet.</p>';
+      topApps.innerHTML = apps.map(a => `
+        <div class="chart-item">
+          <span>${a.app_name}</span>
+          <strong>${a.average_rating}/5 · ${a.reviews} reviews</strong>
+        </div>
+      `).join('');
+    }
+
+    function renderReviews(reviews) {
+      if (!reviews.length) {
+        reviewList.innerHTML = '<p>No reviews available yet.</p>';
+        return;
+      }
+      reviewList.innerHTML = reviews.map(r => `
+        <div class="review-card">
+          <h4>${r.app_name} · ${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</h4>
+          <p>${r.description || 'No description provided.'}</p>
+          <small>${r.username || 'Anonymous'} · ${new Date(r.created_at).toLocaleString()}</small>
+        </div>
+      `).join('');
+    }
+
+    async function loadDashboard() {
+      try {
+        const [reviews, users] = await Promise.all([getReviews(), getUsers()]);
+        const ratings = [0,0,0,0,0,0];
+        const appStats = {};
+        for (const review of reviews) {
+          const rate = Number(review.rating) || 0;
+          ratings[rate] += 1;
+          if (!appStats[review.app_name]) appStats[review.app_name] = {total:0,count:0};
+          appStats[review.app_name].total += rate;
+          appStats[review.app_name].count += 1;
+        }
+
+        const total = reviews.length;
+        const avg = total ? (reviews.reduce((sum,r)=>sum+Number(r.rating||0),0)/total).toFixed(2) : 0;
+        const unique = Object.keys(appStats).length;
+        const score = total ? Math.min(5, Math.max(2, 2 + avg / 1.5)).toFixed(1) : '—';
+
+        avgRating.textContent = avg || '—';
+        totalReviews.textContent = total;
+        uniqueApps.textContent = unique;
+        decisionScore.textContent = score === '—' ? 'No data' : `${score} / 5`;
+        document.getElementById('totalUsers').textContent = users.length;
+
+        distribution.innerHTML = '';
+        for (let rating = 5; rating >= 1; rating--) {
+          const count = ratings[rating] || 0;
+          const pct = total ? Math.round((count / total) * 100) : 0;
+          distribution.appendChild(createBar(`${rating}★`, pct));
+        }
+
+        const topAppList = Object.entries(appStats)
+          .map(([app_name, stat]) => ({
+            app_name,
+            reviews: stat.count,
+            average_rating: (stat.total / stat.count).toFixed(2)
+          }))
+          .sort((a,b) => b.average_rating - a.average_rating || b.reviews - a.reviews)
+          .slice(0,5);
+        renderTopApps(topAppList);
+        renderReviews(reviews.slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,5));
+      } catch (err) {
+        showToast('Could not load dashboard: ' + (err.message || err));
+      }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>App Review - Personal Review</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <div class="floating-bg" aria-hidden="true"></div>
+      <div class="brand">
+        <div class="logo">RV</div>
+        <div>
+          <h2 class="title">App Reviews</h2>
+          <div class="subtitle">Share honest ratings and feedback</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div id="profileSummary" class="profile-summary"></div>
+        <form id="reviewForm">
+          <label>App Name<br><input name="app_name" required></label>
+          <label>Username (who reviews)<br><input name="username"></label>
+          <label>Rating (1-5)<br>
+            <select name="rating">
+              <option value="5">★★★★★</option>
+              <option value="4">★★★★☆</option>
+              <option value="3">★★★☆☆</option>
+              <option value="2">★★☆☆☆</option>
+              <option value="1">★☆☆☆☆</option>
+            </select>
+          </label>
+          <label>Description<br><textarea name="description" rows="4"></textarea></label>
+          <div class="actions">
+            <button type="submit">Submit Review</button>
+            <a href="index.html">Back to User Info</a>
+          </div>
+        </form>
+      </div>
+
+      <pre id="result" aria-hidden="true" style="display:none"></pre>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="supabase.js"></script>
+  <script>
+    const reviewForm = document.getElementById('reviewForm');
+    const toast = document.getElementById('toast');
+    const profileSummary = document.getElementById('profileSummary');
+    const currentUser = JSON.parse(sessionStorage.getItem('currentUser') || 'null');
+
+    function showToast(msg){
+      toast.textContent = msg; toast.classList.add('show');
+      setTimeout(()=>toast.classList.remove('show'),3000);
+    }
+
+    if (!currentUser) {
+      window.location.href = 'index.html';
+    } else {
+      profileSummary.innerHTML = `
+        <div class="profile-pill">Logged in as <strong>${currentUser.username || currentUser.name}</strong></div>
+        <div class="profile-pill">Email: ${currentUser.email}</div>
+      `;
+      reviewForm.querySelector('input[name="username"]').value = currentUser.username || currentUser.name || '';
+    }
+
+    reviewForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd.entries());
+      data.rating = parseInt(data.rating || '0', 10);
+      data.username = data.username || currentUser?.username || currentUser?.name;
+      if (currentUser?.id) data.user_id = currentUser.id;
+
+      try {
+        await insertReview(data);
+        showToast('Review submitted');
+        const sel = e.target.querySelector('select[name="rating"]');
+        const star = document.createElement('span');
+        star.className = 'rating-star pop';
+        star.textContent = '★';
+        sel.parentNode.appendChild(star);
+        setTimeout(()=>star.remove(),700);
+        e.target.reset();
+        setTimeout(()=>window.location.href='dashboard.html',600);
+      } catch (err) {
+        showToast('Error: ' + (err.message || err));
+      }
+    });
+  </script>
+</body>
+</html>
